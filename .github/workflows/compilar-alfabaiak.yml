@@ -1,0 +1,62 @@
+name: Compilar AlfaBaiak
+on: [workflow_dispatch]
+
+jobs:
+  windows:
+    name: Windows (OpenGL + DirectX)
+    runs-on: windows-2022
+    timeout-minutes: 180
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: recursive
+      - uses: microsoft/setup-msbuild@v2
+      - name: Preparar vcpkg
+        shell: pwsh
+        run: |
+          git clone https://github.com/microsoft/vcpkg.git C:\vcpkg-otc
+          C:\vcpkg-otc\bootstrap-vcpkg.bat -disableMetrics
+          C:\vcpkg-otc\vcpkg.exe integrate install
+      - name: Compilar OpenGL
+        shell: pwsh
+        run: |
+          cd vc17
+          msbuild otclient.sln /m /p:Configuration=OpenGL /p:Platform=Win32 /p:VcpkgRoot=C:\vcpkg-otc\ /p:BUILD_REVISION=${{ github.run_number }}
+      - name: Compilar DirectX
+        shell: pwsh
+        run: |
+          cd vc17
+          msbuild otclient.sln /m /p:Configuration=DirectX /p:Platform=Win32 /p:VcpkgRoot=C:\vcpkg-otc\ /p:BUILD_REVISION=${{ github.run_number }}
+      - uses: actions/upload-artifact@v4
+        with:
+          name: otclientv8-windows
+          path: |
+            otclient_gl.exe
+            otclient_dx.exe
+            *.dll
+          if-no-files-found: error
+
+  linux:
+    name: Linux x64
+    runs-on: ubuntu-22.04
+    timeout-minutes: 180
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: recursive
+      - name: Dependencias
+        run: sudo apt-get update && sudo apt-get install -y build-essential cmake pkg-config autoconf libtool libglew-dev libgl1-mesa-dev libx11-dev
+      - name: Compilar
+        run: |
+          git clone https://github.com/microsoft/vcpkg.git $HOME/vcpkg
+          $HOME/vcpkg/bootstrap-vcpkg.sh -disableMetrics
+          $HOME/vcpkg/vcpkg install
+          mkdir build && cd build
+          cmake -DCMAKE_TOOLCHAIN_FILE=$HOME/vcpkg/scripts/buildsystems/vcpkg.cmake -DCMAKE_BUILD_TYPE=Release ..
+          make -j$(nproc)
+          cp otclient ../otclient_linux
+      - uses: actions/upload-artifact@v4
+        with:
+          name: otclientv8-linux
+          path: otclient_linux
+          if-no-files-found: error
