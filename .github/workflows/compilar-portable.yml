@@ -1,0 +1,70 @@
+name: Compilar AlfaBaiak Portable
+on: [workflow_dispatch]
+
+jobs:
+  windows:
+    name: Windows portable (OpenGL + DirectX + runtime)
+    runs-on: windows-2022
+    timeout-minutes: 180
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: recursive
+      - name: Parche modo portable (portable.txt -> ./userdata)
+        shell: python
+        run: |
+          p = "src/framework/core/resourcemanager.cpp"
+          s = open(p, newline="").read()
+          nl = "\r\n" if "\r\n" in s else "\n"
+          old = "    const char* localDir = PHYSFS_getPrefDir(product.c_str(), app.c_str());" + nl + "#endif"
+          add = [
+              "    // Portable mode: if portable.txt exists next to the executable, keep settings in ./userdata",
+              "    static std::string portableDir;",
+              "    const char* portableBase = PHYSFS_getBaseDir();",
+              "    if (portableBase) {",
+              "        std::error_code pec;",
+              "        std::filesystem::path base = std::filesystem::u8path(portableBase);",
+              "        if (std::filesystem::exists(base / \"portable.txt\", pec)) {",
+              "            std::filesystem::path pd = base / \"userdata\";",
+              "            std::filesystem::create_directories(pd, pec);",
+              "            portableDir = (pd / \"\").u8string();",
+              "            localDir = portableDir.c_str();",
+              "        }",
+              "    }",
+          ]
+          assert s.count(old) == 1, "patron no encontrado"
+          new = "    const char* localDir = PHYSFS_getPrefDir(product.c_str(), app.c_str());" + nl + nl.join(add) + nl + "#endif"
+          open(p, "w", newline="").write(s.replace(old, new))
+          print("parche aplicado")
+      - uses: microsoft/setup-msbuild@v2
+      - name: Preparar vcpkg
+        shell: pwsh
+        run: |
+          git clone https://github.com/microsoft/vcpkg.git C:\vcpkg-otc
+          C:\vcpkg-otc\bootstrap-vcpkg.bat -disableMetrics
+          C:\vcpkg-otc\vcpkg.exe integrate install
+      - name: Compilar OpenGL
+        shell: pwsh
+        run: |
+          cd vc17
+          msbuild otclient.sln /m /p:Configuration=OpenGL /p:Platform=Win32 /p:VcpkgRoot=C:\vcpkg-otc\ /p:BUILD_REVISION=${{ github.run_number }}
+      - name: Compilar DirectX
+        shell: pwsh
+        run: |
+          cd vc17
+          msbuild otclient.sln /m /p:Configuration=DirectX /p:Platform=Win32 /p:VcpkgRoot=C:\vcpkg-otc\ /p:BUILD_REVISION=${{ github.run_number }}
+      - name: Copiar runtime Visual C++ x86
+        shell: pwsh
+        run: |
+          $vs = & "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe" -latest -property installationPath
+          $crt = Get-ChildItem "$vs\VC\Redist\MSVC\*\x86\Microsoft.VC14*.CRT" -Directory | Sort-Object FullName | Select-Object -Last 1
+          Copy-Item "$($crt.FullName)\*.dll" -Destination .
+          Get-ChildItem *.dll
+      - uses: actions/upload-artifact@v4
+        with:
+          name: otclientv8-windows-portable
+          path: |
+            otclient_gl.exe
+            otclient_dx.exe
+            *.dll
+          if-no-files-found: error
