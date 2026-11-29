@@ -1,4 +1,5 @@
 // Alfa Baiak - lanzador con auto-update para el cliente Tradicional 8.60
+// Se distribuye como Tibia.exe: el cliente real va renombrado como Tibia-cliente.exe.
 // Compilar en Windows (sin instalar nada):  compilar.cmd
 // Compatible con C# 5 / .NET Framework 4.x (incluido en Windows 7/8/10/11).
 using System;
@@ -15,7 +16,7 @@ using System.Windows.Forms;
 
 [assembly: System.Reflection.AssemblyTitle("Alfa Baiak")]
 [assembly: System.Reflection.AssemblyProduct("Alfa Baiak Launcher")]
-[assembly: System.Reflection.AssemblyVersion("1.0.0.0")]
+[assembly: System.Reflection.AssemblyVersion("2.0.0.0")]
 
 namespace AlfaBaiak
 {
@@ -24,7 +25,7 @@ namespace AlfaBaiak
     class LauncherForm : Form
     {
         const string ManifestUrl = "https://test-baiak.online/updater/tradicional.php";
-        const string GameExe = "Tibia.exe";
+        const string GameExe = "Tibia-cliente.exe";
 
         readonly string root;
         readonly string cachePath;
@@ -267,10 +268,18 @@ namespace AlfaBaiak
         void StartGame()
         {
             string exe = Path.Combine(root, GameExe);
-            if (!File.Exists(exe)) { MessageBox.Show(this, "No se encontro " + GameExe + " en esta carpeta.", "Alfa Baiak"); return; }
+            if (!File.Exists(exe)) { MessageBox.Show(this, "No se encontro " + GameExe + " en esta carpeta.\nVuelve a abrir el juego para descargarlo.", "Alfa Baiak"); btnPlay.Enabled = true; return; }
+            if (string.Equals(Path.GetFullPath(exe), Path.GetFullPath(Application.ExecutablePath), StringComparison.OrdinalIgnoreCase)) return;
             try
             {
                 ProcessStartInfo psi = new ProcessStartInfo(exe);
+                string[] args = Environment.GetCommandLineArgs();
+                if (args.Length > 1)
+                {
+                    List<string> rest = new List<string>();
+                    for (int i = 1; i < args.Length; i++) rest.Add("\"" + args[i] + "\"");
+                    psi.Arguments = string.Join(" ", rest.ToArray());
+                }
                 psi.WorkingDirectory = root;
                 Process.Start(psi);
                 Close();
