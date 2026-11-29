@@ -1,5 +1,5 @@
 // Alfa Baiak - lanzador con auto-update para el cliente Tradicional 8.60
-// Se distribuye como Tibia.exe: el cliente real va renombrado como Tibia-cliente.exe.
+// Se distribuye como Tibia.exe: el cliente real va renombrado como Tibia-cliente.exe (oculto).
 // Compilar en Windows (sin instalar nada):  compilar.cmd
 // Compatible con C# 5 / .NET Framework 4.x (incluido en Windows 7/8/10/11).
 using System;
@@ -16,7 +16,7 @@ using System.Windows.Forms;
 
 [assembly: System.Reflection.AssemblyTitle("Alfa Baiak")]
 [assembly: System.Reflection.AssemblyProduct("Alfa Baiak Launcher")]
-[assembly: System.Reflection.AssemblyVersion("2.0.0.0")]
+[assembly: System.Reflection.AssemblyVersion("2.1.0.0")]
 
 namespace AlfaBaiak
 {
@@ -83,6 +83,15 @@ namespace AlfaBaiak
         void UI(Action a) { if (closing || IsDisposed) return; try { BeginInvoke(a); } catch { } }
         void SetStatus(string s, string d) { UI(delegate { lblStatus.Text = s; if (d != null) lblDetail.Text = d; }); }
         void SetBar(ProgressBar b, int v) { UI(delegate { b.Value = Math.Max(0, Math.Min(100, v)); }); }
+        void HideClient()
+        {
+            try
+            {
+                string p = Path.Combine(root, GameExe);
+                if (File.Exists(p)) File.SetAttributes(p, File.GetAttributes(p) | FileAttributes.Hidden | FileAttributes.System);
+            }
+            catch { }
+        }
         static string Mb(long b) { return (b / 1048576.0).ToString("0.0") + " MB"; }
 
         void LoadCache()
@@ -185,6 +194,7 @@ namespace AlfaBaiak
             {
                 try { File.Delete(Path.Combine(root, selfName + ".old")); } catch { }
                 ServicePointManager.SecurityProtocol = (SecurityProtocolType)3072; // TLS 1.2
+                HideClient();
                 LoadCache();
                 string json;
                 using (WebClient wc = new WebClient())
@@ -281,6 +291,7 @@ namespace AlfaBaiak
                     psi.Arguments = string.Join(" ", rest.ToArray());
                 }
                 psi.WorkingDirectory = root;
+                HideClient();
                 Process.Start(psi);
                 Close();
             }
