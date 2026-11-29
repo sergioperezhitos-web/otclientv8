@@ -1,0 +1,26 @@
+name: Compilar Lanzador AlfaBaiak
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [master]
+    paths:
+      - 'alfabaiak-launcher/**'
+      - '.github/workflows/compilar-lanzador.yml'
+
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Compilar AlfaBaiak.exe con csc de .NET Framework 4
+        shell: cmd
+        working-directory: alfabaiak-launcher
+        run: |
+          set ICON=
+          if exist alfabaiak.ico set ICON=/win32icon:alfabaiak.ico
+          "%WINDIR%\Microsoft.NET\Framework\v4.0.30319\csc.exe" /nologo /target:winexe /platform:x86 /optimize+ %ICON% /out:AlfaBaiak.exe /r:System.Web.Extensions.dll /r:System.Windows.Forms.dll /r:System.Drawing.dll AlfaBaiakLauncher.cs
+      - uses: actions/upload-artifact@v4
+        with:
+          name: AlfaBaiak-Launcher
+          path: alfabaiak-launcher/AlfaBaiak.exe
