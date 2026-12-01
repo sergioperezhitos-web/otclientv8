@@ -16,6 +16,11 @@ jobs:
         run: |
           git clone https://github.com/microsoft/vcpkg.git C:\vcpkg-otc
           C:\vcpkg-otc\bootstrap-vcpkg.bat -disableMetrics
+          if (-not (Test-Path C:\vcpkg-otc\vcpkg.exe)) {
+            # Si GitHub no deja bajar vcpkg.exe, usar el que trae la imagen del runner
+            Write-Host "bootstrap fallo; uso $env:VCPKG_INSTALLATION_ROOT\vcpkg.exe"
+            Copy-Item "$env:VCPKG_INSTALLATION_ROOT\vcpkg.exe" C:\vcpkg-otc\vcpkg.exe
+          }
           C:\vcpkg-otc\vcpkg.exe integrate install
       - name: Compilar OpenGL
         shell: pwsh

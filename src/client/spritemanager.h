@@ -36,6 +36,9 @@ public:
     void terminate();
 
     bool loadSpr(std::string file);
+    // Kingbaiak: sprites extra (archivo pequeno "KBX1") que se superponen al spr principal.
+    bool loadExtraSpr(std::string file);
+    int getExtraSpritesCount() { return (int)m_extraSprites.size(); }
     void unload();
 
 #ifdef WITH_ENCRYPTION
@@ -61,6 +64,9 @@ private:
 
     ImagePtr getSpriteImageCasual(int id);
     ImagePtr getSpriteImageHd(int id);
+    ImagePtr decodeExtraSprite(const std::vector<uint8_t>& data);
+    std::unordered_map<uint32, std::vector<uint8_t>> m_extraSprites;
+    bool m_extraAlpha = false;
     bool m_loaded = false;
     bool m_isHdMod = false;
     uint32 m_signature;

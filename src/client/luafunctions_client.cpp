@@ -103,6 +103,8 @@ void Client::registerLuaFunctions()
 
     g_lua.registerSingletonClass("g_sprites");
     g_lua.bindSingletonFunction("g_sprites", "loadSpr", &SpriteManager::loadSpr, &g_sprites);
+    g_lua.bindSingletonFunction("g_sprites", "loadExtraSpr", &SpriteManager::loadExtraSpr, &g_sprites);
+    g_lua.bindSingletonFunction("g_sprites", "getExtraSpritesCount", &SpriteManager::getExtraSpritesCount, &g_sprites);
 #ifdef WITH_ENCRYPTION
     g_lua.bindSingletonFunction("g_sprites", "saveSpr", &SpriteManager::saveSpr, &g_sprites);
     g_lua.bindSingletonFunction("g_sprites", "saveSpr64", &SpriteManager::saveSpr64, &g_sprites);

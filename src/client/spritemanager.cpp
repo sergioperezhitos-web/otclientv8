@@ -296,14 +296,90 @@ void SpriteManager::dumpSprites(std::string dir)
 
 void SpriteManager::unload()
 {
+    m_extraSprites.clear();
     m_spritesCount = 0;
     m_signature = 0;
     m_spritesFile = nullptr;
     m_sprites.clear();
 }
 
+/*
+ * Kingbaiak - formato de sprites extra (little endian):
+ *   char[4] "KBX1"
+ *   u8      alpha (1 = pixeles RGBA, 0 = RGB)
+ *   u32     numero de entradas N
+ *   N x { u32 spriteId, u16 size, u8 data[size] }
+ * data usa la misma codificacion RLE del .spr (u16 transparentes, u16 coloreados, pixeles...).
+ * Un id presente aqui sustituye al del spr principal, aunque el spr principal no lo tenga.
+ * Asi el updater puede repartir sprites nuevos sin volver a mandar el Tibia.spr completo.
+ */
+bool SpriteManager::loadExtraSpr(std::string file)
+{
+    m_extraSprites.clear();
+    try {
+        file = g_resources.guessFilePath(file, "spr");
+        if (!g_resources.fileExists(file))
+            return false;
+        FileStreamPtr fin = g_resources.openFile(file, true);
+        uint32 magic = fin->getU32();
+        if (magic != *((uint32_t*)"KBX1")) {
+            g_logger.error(stdext::format("Invalid extra sprites file '%s'", file));
+            return false;
+        }
+        m_extraAlpha = fin->getU8() == 1;
+        uint32 count = fin->getU32();
+        if (count > 1000000)
+            stdext::throw_exception("too many sprites");
+        for (uint32 i = 0; i < count; ++i) {
+            uint32 id = fin->getU32();
+            uint16 size = fin->getU16();
+            std::vector<uint8_t> data(size);
+            if (size > 0)
+                fin->read(data.data(), size);
+            m_extraSprites[id] = std::move(data);
+        }
+        g_logger.info(stdext::format("Loaded %d extra sprites from '%s'", (int)m_extraSprites.size(), file));
+        return true;
+    } catch (stdext::exception& e) {
+        m_extraSprites.clear();
+        g_logger.error(stdext::format("Failed to load extra sprites from '%s': %s", file, e.what()));
+        return false;
+    }
+}
+
+ImagePtr SpriteManager::decodeExtraSprite(const std::vector<uint8_t>& data)
+{
+    const int size = 32;
+    const int spriteDataSize = size * size * 4;
+    auto image = std::make_shared<Image>(Size(size, size));
+    uint8* pixels = image->getPixelData();
+    const int bpp = m_extraAlpha ? 4 : 3;
+    size_t pos = 0;
+    int writePos = 0;
+    while (pos + 4 <= data.size() && writePos < spriteDataSize) {
+        uint16 transparent = data[pos] | (data[pos + 1] << 8);
+        uint16 colored = data[pos + 2] | (data[pos + 3] << 8);
+        pos += 4;
+        writePos += transparent * 4;
+        for (int i = 0; i < colored && writePos < spriteDataSize && pos + bpp <= data.size(); ++i) {
+            pixels[writePos + 0] = data[pos + 0];
+            pixels[writePos + 1] = data[pos + 1];
+            pixels[writePos + 2] = data[pos + 2];
+            pixels[writePos + 3] = m_extraAlpha ? data[pos + 3] : 0xFF;
+            pos += bpp;
+            writePos += 4;
+        }
+    }
+    return image;
+}
+
 ImagePtr SpriteManager::getSpriteImage(int id)
 {
+    if (!m_extraSprites.empty()) {
+        auto it = m_extraSprites.find((uint32)id);
+        if (it != m_extraSprites.end())
+            return decodeExtraSprite(it->second);
+    }
     if (m_isHdMod) {
         return getSpriteImageHd(id);
     }
@@ -431,7 +507,7 @@ ImagePtr SpriteManager::getSpriteImageCasual(int id)
             return image;
         }
 
-        if (id == 0 || !m_spritesFile)
+        if (id <= 0 || !m_spritesFile || id > m_spritesCount)
             return nullptr;
 
         m_spritesFile->seek(((id - 1) * 4) + m_spritesOffset);
